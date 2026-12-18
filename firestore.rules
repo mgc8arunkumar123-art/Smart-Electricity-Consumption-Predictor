@@ -1,0 +1,224 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == userId && data.uid == request.auth.uid && data.uid.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTariffSettings(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'currencySymbol', 'fixedCharge', 'taxPercent',
+          'monthlyBudget', 'householdSize', 'tariffSlabs', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'currencySymbol', 'fixedCharge', 'taxPercent',
+          'monthlyBudget', 'householdSize', 'tariffSlabs', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+        data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 4 &&
+        data.currencySymbol in ['$', '₹', '€', '£'] &&
+        data.fixedCharge is number && data.fixedCharge >= 0 && data.fixedCharge <= 10000 &&
+        data.taxPercent is number && data.taxPercent >= 0 && data.taxPercent <= 50 &&
+        data.monthlyBudget is number && data.monthlyBudget >= 0 && data.monthlyBudget <= 1000000 &&
+        data.householdSize is int && data.householdSize >= 1 && data.householdSize <= 50 &&
+        data.tariffSlabs is list && data.tariffSlabs.size() >= 1 && data.tariffSlabs.size() <= 6 &&
+        data.tariffSlabs[0] is map &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReading(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'monthKey', 'year', 'month', 'unitsKwh',
+          'billAmount', 'season', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'monthKey', 'year', 'month', 'unitsKwh',
+          'billAmount', 'prevMeterReading', 'currMeterReading',
+          'season', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+        data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') &&
+        data.year is int && data.year >= 2000 && data.year <= 2100 &&
+        data.month is int && data.month >= 1 && data.month <= 12 &&
+        data.unitsKwh is number && data.unitsKwh >= 0 && data.unitsKwh <= 100000 &&
+        data.billAmount is number && data.billAmount >= 0 && data.billAmount <= 10000000 &&
+        (!('prevMeterReading' in data) || (data.prevMeterReading is number && data.prevMeterReading >= 0 && data.prevMeterReading <= 10000000)) &&
+        (!('currMeterReading' in data) || (data.currMeterReading is number && data.currMeterReading >= 0 && data.currMeterReading <= 10000000)) &&
+        data.season is string && data.season.size() >= 3 && data.season.size() <= 20 &&
+        data.season in ['Winter', 'Spring', 'Summer', 'Monsoon', 'Autumn'] &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppliance(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'category', 'wattage',
+          'hoursPerDay', 'quantity', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'category', 'wattage',
+          'hoursPerDay', 'quantity', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 40 &&
+        data.category in ['Cooling & Heating', 'Kitchen', 'Laundry', 'Computing', 'Lighting', 'EV & Other'] &&
+        data.wattage is number && data.wattage >= 1 && data.wattage <= 50000 &&
+        data.hoursPerDay is number && data.hoursPerDay >= 0 && data.hoursPerDay <= 24 &&
+        data.quantity is int && data.quantity >= 1 && data.quantity <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrediction(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'targetMonthKey', 'predictedKwh', 'predictedBill',
+          'trendDirection', 'confidenceLowKwh', 'confidenceHighKwh',
+          'summary', 'recommendations', 'modelSource', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'targetMonthKey', 'predictedKwh', 'predictedBill',
+          'trendDirection', 'confidenceLowKwh', 'confidenceHighKwh',
+          'summary', 'recommendations', 'modelSource', 'createdAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+        data.targetMonthKey is string && data.targetMonthKey.size() == 7 && data.targetMonthKey.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') &&
+        data.predictedKwh is number && data.predictedKwh >= 0 && data.predictedKwh <= 100000 &&
+        data.predictedBill is number && data.predictedBill >= 0 && data.predictedBill <= 10000000 &&
+        data.trendDirection is string && data.trendDirection.size() >= 4 && data.trendDirection.size() <= 20 &&
+        data.trendDirection in ['increasing', 'decreasing', 'stable'] &&
+        data.confidenceLowKwh is number && data.confidenceLowKwh >= 0 && data.confidenceLowKwh <= 100000 &&
+        data.confidenceHighKwh is number && data.confidenceHighKwh >= 0 && data.confidenceHighKwh <= 100000 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 1200 &&
+        data.recommendations is list && data.recommendations.size() >= 1 && data.recommendations.size() <= 5 &&
+        data.recommendations[0] is string &&
+        data.modelSource is string && data.modelSource.size() >= 5 && data.modelSource.size() <= 20 &&
+        data.modelSource in ['regression', 'gemini-ai'] &&
+        data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /settings/{settingId} {
+        allow get: if isValidId(userId) && isValidId(settingId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(settingId) && isOwner(userId) &&
+          isValidTariffSettings(incoming(), userId) &&
+          parentUserExists(userId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(settingId) && isOwner(userId) &&
+          isValidTariffSettings(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'currencySymbol', 'fixedCharge', 'taxPercent',
+            'monthlyBudget', 'householdSize', 'tariffSlabs', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(settingId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /readings/{readingId} {
+        allow get: if isValidId(userId) && isValidId(readingId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(readingId) && isOwner(userId) &&
+          isValidReading(incoming(), userId) &&
+          parentUserExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(readingId) && isOwner(userId) &&
+          isValidReading(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'monthKey', 'year', 'month', 'unitsKwh', 'billAmount',
+            'prevMeterReading', 'currMeterReading', 'season', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(readingId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /appliances/{applianceId} {
+        allow get: if isValidId(userId) && isValidId(applianceId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(applianceId) && isOwner(userId) &&
+          isValidAppliance(incoming(), userId) &&
+          parentUserExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(applianceId) && isOwner(userId) &&
+          isValidAppliance(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'wattage', 'hoursPerDay', 'quantity', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(applianceId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /predictions/{predictionId} {
+        allow get: if isValidId(userId) && isValidId(predictionId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(predictionId) && isOwner(userId) &&
+          isValidPrediction(incoming(), userId) &&
+          parentUserExists(userId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(predictionId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

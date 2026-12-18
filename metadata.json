@@ -1,0 +1,6 @@
+{
+  "name": "VoltSense",
+  "description": "Smart Electricity Consumption Predictor and AI-powered energy management dashboard for forecasting monthly bills, tracking consumption trends, and optimizing household energy usage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

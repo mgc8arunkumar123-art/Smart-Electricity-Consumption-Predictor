@@ -1,0 +1,295 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account record with isolated PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "TariffSettings": {
+      "title": "TariffSettings",
+      "description": "Household tariff slab configuration, fixed charges, taxes, and monthly budget.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "currencySymbol": {
+          "type": "string",
+          "enum": ["$", "₹", "€", "£"]
+        },
+        "fixedCharge": {
+          "type": "number"
+        },
+        "taxPercent": {
+          "type": "number"
+        },
+        "monthlyBudget": {
+          "type": "number"
+        },
+        "householdSize": {
+          "type": "integer"
+        },
+        "tariffSlabs": {
+          "type": "array",
+          "description": "Bounded array of up to 6 progressive tariff slab objects."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "currencySymbol",
+        "fixedCharge",
+        "taxPercent",
+        "monthlyBudget",
+        "householdSize",
+        "tariffSlabs",
+        "updatedAt"
+      ]
+    },
+    "ConsumptionReading": {
+      "title": "ConsumptionReading",
+      "description": "Monthly electricity consumption record with units consumed and bill amount.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        },
+        "year": {
+          "type": "integer"
+        },
+        "month": {
+          "type": "integer"
+        },
+        "unitsKwh": {
+          "type": "number"
+        },
+        "billAmount": {
+          "type": "number"
+        },
+        "prevMeterReading": {
+          "type": "number"
+        },
+        "currMeterReading": {
+          "type": "number"
+        },
+        "season": {
+          "type": "string",
+          "enum": ["Winter", "Spring", "Summer", "Monsoon", "Autumn"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "monthKey",
+        "year",
+        "month",
+        "unitsKwh",
+        "billAmount",
+        "season",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ApplianceItem": {
+      "title": "ApplianceItem",
+      "description": "Household electrical appliance profile used for load estimation.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Cooling & Heating", "Kitchen", "Laundry", "Computing", "Lighting", "EV & Other"]
+        },
+        "wattage": {
+          "type": "number"
+        },
+        "hoursPerDay": {
+          "type": "number"
+        },
+        "quantity": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "category",
+        "wattage",
+        "hoursPerDay",
+        "quantity",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EnergyPrediction": {
+      "title": "EnergyPrediction",
+      "description": "Saved AI or regression forecast for an upcoming billing month.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetMonthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        },
+        "predictedKwh": {
+          "type": "number"
+        },
+        "predictedBill": {
+          "type": "number"
+        },
+        "trendDirection": {
+          "type": "string",
+          "enum": ["increasing", "decreasing", "stable"]
+        },
+        "confidenceLowKwh": {
+          "type": "number"
+        },
+        "confidenceHighKwh": {
+          "type": "number"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "recommendations": {
+          "type": "array",
+          "description": "Bounded array of up to 5 actionable savings recommendation strings."
+        },
+        "modelSource": {
+          "type": "string",
+          "enum": ["regression", "gemini-ai"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "targetMonthKey",
+        "predictedKwh",
+        "predictedBill",
+        "trendDirection",
+        "confidenceLowKwh",
+        "confidenceHighKwh",
+        "summary",
+        "recommendations",
+        "modelSource",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-only user profile document storing verified user identity."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/TariffSettings"
+      },
+      "description": "User tariff slab and budget settings document."
+    },
+    "/users/{userId}/readings/{readingId}": {
+      "schema": {
+        "$ref": "#/entities/ConsumptionReading"
+      },
+      "description": "Monthly electricity consumption readings belonging to the user."
+    },
+    "/users/{userId}/appliances/{applianceId}": {
+      "schema": {
+        "$ref": "#/entities/ApplianceItem"
+      },
+      "description": "Household electrical appliances tracked by the user."
+    },
+    "/users/{userId}/predictions/{predictionId}": {
+      "schema": {
+        "$ref": "#/entities/EnergyPrediction"
+      },
+      "description": "Historical log of generated electricity bill predictions."
+    }
+  }
+}
