@@ -7,6 +7,7 @@ import { INDIAN_TARIFF_PRESETS } from '../utils/energyMath';
 interface SettingsViewProps {
   settings: TariffSettings;
   onSaveSettings: (next: TariffSettings) => Promise<void>;
+  onResetSampleData?: () => Promise<void>;
 }
 
 const CURRENCIES: Array<{ symbol: CurrencySymbol; label: string }> = [
@@ -16,7 +17,7 @@ const CURRENCIES: Array<{ symbol: CurrencySymbol; label: string }> = [
   { symbol: '£', label: '£ (GBP)' },
 ];
 
-export function SettingsView({ settings, onSaveSettings }: SettingsViewProps) {
+export function SettingsView({ settings, onSaveSettings, onResetSampleData }: SettingsViewProps) {
   const [draft, setDraft] = useState<TariffSettings>(settings);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
@@ -273,15 +274,29 @@ export function SettingsView({ settings, onSaveSettings }: SettingsViewProps) {
           ))}
         </div>
 
-        <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-4">
+        <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
           <div className="text-xs text-emerald-700 font-medium">{savedNotice}</div>
-          <button
-            type="submit"
-            disabled={saving}
-            className="px-5 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            {saving ? 'Saving...' : 'Save Settings'}
-          </button>
+          <div className="flex items-center gap-3">
+            {onResetSampleData && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await onResetSampleData();
+                  setSavedNotice('Sample Indian dataset restored.');
+                }}
+                className="px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                Reset Sample Data
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              {saving ? 'Saving...' : 'Save Settings'}
+            </button>
+          </div>
         </div>
       </div>
     </form>

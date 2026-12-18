@@ -1,12 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Calculator,
   History,
   LayoutDashboard,
-  LogIn,
-  LogOut,
   Menu,
   Plus,
   Settings,
@@ -21,19 +18,6 @@ import { OverviewView } from './components/OverviewView';
 import { PredictorView } from './components/PredictorView';
 import { ReadingModal } from './components/ReadingModal';
 import { SettingsView } from './components/SettingsView';
-import { auth, googleProvider } from './lib/firebase';
-import {
-  addApplianceToFirestore,
-  addReadingToFirestore,
-  deleteApplianceInFirestore,
-  deleteReadingInFirestore,
-  ensureUserProfile,
-  fetchUserEnergyData,
-  savePredictionToFirestore,
-  saveTariffSettings,
-  seedSampleDataForUser,
-  updateReadingInFirestore,
-} from './lib/firestoreService';
 import type {
   ApplianceItem,
   ConsumptionReading,
@@ -42,12 +26,20 @@ import type {
 } from './types/energy';
 import {
   computeRegressionForecast,
+  formatCurrency,
   getDefaultTariffSettings,
   getSampleAppliances,
   getSampleReadings,
 } from './utils/energyMath';
 
 type NavTab = 'overview' | 'predictor' | 'estimator' | 'history' | 'settings';
+
+const STORAGE_KEYS = {
+  SETTINGS: 'voltsense_settings_v1',
+  READINGS: 'voltsense_readings_v1',
+  APPLIANCES: 'voltsense_appliances_v1',
+  PREDICTIONS: 'voltsense_predictions_v1',
+} as const;
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof LayoutDashboard }> = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -57,152 +49,119 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof LayoutDashboard
   { id: 'settings', label: 'Tariff Settings', icon: Settings },
 ];
 
+function readLocalJson<T>(key: string, fallback: () => T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback();
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback();
+  }
+}
+
 function VoltSenseApp() {
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
-  const [authError, setAuthError] = useState('');
-  const [cloudLoading, setCloudLoading] = useState(false);
-
-  const defaultSettings = useMemo(() => getDefaultTariffSettings(), []);
-  const [settings, setSettings] = useState<TariffSettings>(defaultSettings);
-  const [readings, setReadings] = useState<ConsumptionReading[]>(() =>
-    getSampleReadings(defaultSettings)
+  const [settings, setSettings] = useState<TariffSettings>(() =>
+    readLocalJson(STORAGE_KEYS.SETTINGS, getDefaultTariffSettings)
   );
-  const [appliances, setAppliances] = useState<ApplianceItem[]>(() => getSampleAppliances());
-  const [predictions, setPredictions] = useState<EnergyPrediction[]>([]);
+  const [readings, setReadings] = useState<ConsumptionReading[]>(() =>
+    readLocalJson(STORAGE_KEYS.READINGS, () =>
+      getSampleReadings(readLocalJson(STORAGE_KEYS.SETTINGS, getDefaultTariffSettings))
+    )
+  );
+  const [appliances, setAppliances] = useState<ApplianceItem[]>(() =>
+    readLocalJson(STORAGE_KEYS.APPLIANCES, getSampleAppliances)
+  );
+  const [predictions, setPredictions] = useState<EnergyPrediction[]>(() =>
+    readLocalJson(STORAGE_KEYS.PREDICTIONS, () => [])
+  );
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingReading, setEditingReading] = useState<ConsumptionReading | null>(null);
 
-  const loadCloudData = useCallback(
-    async (signedInUser: User) => {
-      setCloudLoading(true);
-      try {
-        await ensureUserProfile(signedInUser);
-        const data = await fetchUserEnergyData(signedInUser.uid);
-        setSettings(data.settings ?? getDefaultTariffSettings());
-        setReadings(data.readings);
-        setAppliances(data.appliances);
-        setPredictions(data.predictions);
-      } finally {
-        setCloudLoading(false);
-      }
-    },
-    []
-  );
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [settings]);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
-      setAuthReady(true);
-      if (currentUser) {
-        await loadCloudData(currentUser);
-      } else {
-        const defs = getDefaultTariffSettings();
-        setSettings(defs);
-        setReadings(getSampleReadings(defs));
-        setAppliances(getSampleAppliances());
-        setPredictions([]);
-      }
-    });
-    return unsubscribe;
-  }, [loadCloudData]);
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.READINGS, JSON.stringify(readings));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [readings]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.APPLIANCES, JSON.stringify(appliances));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [appliances]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.PREDICTIONS, JSON.stringify(predictions));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [predictions]);
 
   const regression = useMemo(
     () => computeRegressionForecast(readings, settings),
     [readings, settings]
   );
 
-  const handleGoogleSignIn = async () => {
-    setAuthError('');
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
-    }
-  };
-
-  const handleSignOut = async () => {
-    await signOut(auth);
-  };
-
   const handleSaveReading = async (
     payload: Omit<ConsumptionReading, 'id'>,
     existingId?: string
   ) => {
-    if (user) {
-      if (existingId) {
-        const updated: ConsumptionReading = { ...payload, id: existingId };
-        await updateReadingInFirestore(user.uid, updated);
-        setReadings((prev) => prev.map((r) => (r.id === existingId ? updated : r)));
-      } else {
-        const created = await addReadingToFirestore(user.uid, payload);
-        setReadings((prev) =>
-          [...prev, created].sort((a, b) => a.monthKey.localeCompare(b.monthKey))
-        );
-      }
+    if (existingId) {
+      setReadings((prev) =>
+        prev
+          .map((r) => (r.id === existingId ? { ...payload, id: existingId } : r))
+          .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
+      );
     } else {
-      if (existingId) {
-        setReadings((prev) =>
-          prev
-            .map((r) => (r.id === existingId ? { ...payload, id: existingId } : r))
-            .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
-        );
-      } else {
-        const created: ConsumptionReading = { ...payload, id: `local_${Date.now()}` };
-        setReadings((prev) =>
-          [...prev, created].sort((a, b) => a.monthKey.localeCompare(b.monthKey))
-        );
-      }
+      const created: ConsumptionReading = { ...payload, id: `r_${Date.now()}` };
+      setReadings((prev) =>
+        [...prev, created].sort((a, b) => a.monthKey.localeCompare(b.monthKey))
+      );
     }
   };
 
   const handleDeleteReading = async (id: string) => {
-    if (user) {
-      await deleteReadingInFirestore(user.uid, id);
-    }
     setReadings((prev) => prev.filter((r) => r.id !== id));
   };
 
   const handleAddAppliance = async (item: Omit<ApplianceItem, 'id'>) => {
-    if (user) {
-      const created = await addApplianceToFirestore(user.uid, item);
-      setAppliances((prev) => [...prev, created]);
-    } else {
-      setAppliances((prev) => [...prev, { ...item, id: `local_app_${Date.now()}` }]);
-    }
+    setAppliances((prev) => [...prev, { ...item, id: `app_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` }]);
   };
 
   const handleDeleteAppliance = async (id: string) => {
-    if (user) {
-      await deleteApplianceInFirestore(user.uid, id);
-    }
     setAppliances((prev) => prev.filter((a) => a.id !== id));
   };
 
   const handleSaveSettings = async (next: TariffSettings) => {
-    if (user) {
-      await saveTariffSettings(user.uid, next);
-    }
     setSettings(next);
   };
 
   const handleSavePrediction = async (pred: Omit<EnergyPrediction, 'id'>) => {
-    if (user) {
-      const saved = await savePredictionToFirestore(user.uid, pred);
-      setPredictions((prev) => [saved, ...prev]);
-    } else {
-      setPredictions((prev) => [{ ...pred, id: `local_pred_${Date.now()}` }, ...prev]);
-    }
+    setPredictions((prev) => [{ ...pred, id: `pred_${Date.now()}` }, ...prev]);
   };
 
   const handleLoadSampleData = async () => {
-    if (!user) return;
-    await seedSampleDataForUser(user.uid);
-    await loadCloudData(user);
+    const defs = getDefaultTariffSettings();
+    setSettings(defs);
+    setReadings(getSampleReadings(defs));
+    setAppliances(getSampleAppliances());
+    setPredictions([]);
   };
 
   const activeTitle = NAV_ITEMS.find((n) => n.id === activeTab)?.label || 'Overview';
@@ -242,42 +201,13 @@ function VoltSenseApp() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-200 space-y-3">
-          {!authReady ? (
-            <div className="h-12 bg-slate-100 rounded-lg animate-pulse" />
-          ) : user ? (
-            <div className="space-y-2.5">
-              <div className="text-xs">
-                <div className="font-medium text-slate-900 truncate">
-                  {user.displayName || 'Energy Account'}
-                </div>
-                <div className="text-slate-500 truncate">{user.email}</div>
-              </div>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                Sign Out
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Preview Mode · Sign in to persist your readings and forecasts.
-              </p>
-              <button
-                type="button"
-                onClick={handleGoogleSignIn}
-                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                Sign in with Google
-              </button>
-              {authError && <p className="text-[11px] text-red-600">{authError}</p>}
-            </div>
-          )}
+        <div className="p-4 border-t border-slate-200 text-xs text-slate-500 space-y-1">
+          <div className="font-medium text-slate-700">
+            Budget {formatCurrency(settings.monthlyBudget, settings.currencySymbol, 0)} / mo
+          </div>
+          <div>
+            {readings.length} months · {settings.householdSize} members
+          </div>
         </div>
       </aside>
 
@@ -322,24 +252,8 @@ function VoltSenseApp() {
                 );
               })}
             </nav>
-            <div className="p-4 border-t border-slate-200">
-              {user ? (
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="w-full px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg"
-                >
-                  Sign Out ({user.email})
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleGoogleSignIn}
-                  className="w-full px-3 py-2 text-xs font-medium text-white bg-slate-900 rounded-lg"
-                >
-                  Sign in with Google
-                </button>
-              )}
+            <div className="p-4 border-t border-slate-200 text-xs text-slate-500">
+              Budget {formatCurrency(settings.monthlyBudget, settings.currencySymbol, 0)} / mo
             </div>
           </div>
         </div>
@@ -391,72 +305,61 @@ function VoltSenseApp() {
         </header>
 
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
-          {cloudLoading ? (
-            <div className="space-y-6 animate-pulse">
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                {[0, 1, 2, 3].map((k) => (
-                  <div key={k} className="h-28 bg-white border border-slate-200 rounded-xl" />
-                ))}
-              </div>
-              <div className="h-80 bg-white border border-slate-200 rounded-xl" />
-            </div>
-          ) : (
-            <>
-              {activeTab === 'overview' && (
-                <OverviewView
-                  readings={readings}
-                  regression={regression}
-                  settings={settings}
-                  latestAiPrediction={predictions[0] ?? null}
-                  onOpenAddReading={() => {
-                    setEditingReading(null);
-                    setModalOpen(true);
-                  }}
-                  onNavigate={setActiveTab}
-                  onLoadSampleData={handleLoadSampleData}
-                  isSignedIn={Boolean(user)}
-                />
-              )}
-              {activeTab === 'predictor' && (
-                <PredictorView
-                  readings={readings}
-                  appliances={appliances}
-                  settings={settings}
-                  regression={regression}
-                  predictions={predictions}
-                  onSavePrediction={handleSavePrediction}
-                />
-              )}
-              {activeTab === 'estimator' && (
-                <EstimatorView
-                  settings={settings}
-                  appliances={appliances}
-                  onAddAppliance={handleAddAppliance}
-                  onDeleteAppliance={handleDeleteAppliance}
-                  onSaveSettings={handleSaveSettings}
-                />
-              )}
-              {activeTab === 'history' && (
-                <HistoryView
-                  readings={readings}
-                  settings={settings}
-                  onAddReading={() => {
-                    setEditingReading(null);
-                    setModalOpen(true);
-                  }}
-                  onEditReading={(r) => {
-                    setEditingReading(r);
-                    setModalOpen(true);
-                  }}
-                  onDeleteReading={handleDeleteReading}
-                  onLoadSampleData={handleLoadSampleData}
-                  isSignedIn={Boolean(user)}
-                />
-              )}
-              {activeTab === 'settings' && (
-                <SettingsView settings={settings} onSaveSettings={handleSaveSettings} />
-              )}
-            </>
+          {activeTab === 'overview' && (
+            <OverviewView
+              readings={readings}
+              regression={regression}
+              settings={settings}
+              latestAiPrediction={predictions[0] ?? null}
+              onOpenAddReading={() => {
+                setEditingReading(null);
+                setModalOpen(true);
+              }}
+              onNavigate={setActiveTab}
+              onLoadSampleData={handleLoadSampleData}
+            />
+          )}
+          {activeTab === 'predictor' && (
+            <PredictorView
+              readings={readings}
+              appliances={appliances}
+              settings={settings}
+              regression={regression}
+              predictions={predictions}
+              onSavePrediction={handleSavePrediction}
+            />
+          )}
+          {activeTab === 'estimator' && (
+            <EstimatorView
+              settings={settings}
+              appliances={appliances}
+              onAddAppliance={handleAddAppliance}
+              onDeleteAppliance={handleDeleteAppliance}
+              onSaveSettings={handleSaveSettings}
+            />
+          )}
+          {activeTab === 'history' && (
+            <HistoryView
+              readings={readings}
+              settings={settings}
+              onAddReading={() => {
+                setEditingReading(null);
+                setModalOpen(true);
+              }}
+              onEditReading={(r) => {
+                setEditingReading(r);
+                setModalOpen(true);
+              }}
+              onDeleteReading={handleDeleteReading}
+              onLoadSampleData={handleLoadSampleData}
+            />
+          )}
+          {activeTab === 'settings' && (
+            <SettingsView
+              settings={settings}
+              onSaveSettings={handleSaveSettings}
+              onResetSampleData={handleLoadSampleData}
+            />
           )}
         </main>
       </div>

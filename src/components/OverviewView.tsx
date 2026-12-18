@@ -29,7 +29,6 @@ interface OverviewViewProps {
   onOpenAddReading: () => void;
   onNavigate: (tab: 'overview' | 'predictor' | 'estimator' | 'history' | 'settings') => void;
   onLoadSampleData?: () => Promise<void>;
-  isSignedIn: boolean;
 }
 
 export function OverviewView({
@@ -40,7 +39,6 @@ export function OverviewView({
   onOpenAddReading,
   onNavigate,
   onLoadSampleData,
-  isSignedIn,
 }: OverviewViewProps) {
   const sorted = useMemo(
     () => [...readings].sort((a, b) => a.monthKey.localeCompare(b.monthKey)),
@@ -89,7 +87,7 @@ export function OverviewView({
             <Plus className="w-4 h-4" />
             Log First Reading
           </button>
-          {isSignedIn && onLoadSampleData && (
+          {onLoadSampleData && (
             <button
               type="button"
               disabled={seeding}

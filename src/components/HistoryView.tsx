@@ -10,7 +10,6 @@ interface HistoryViewProps {
   onEditReading: (reading: ConsumptionReading) => void;
   onDeleteReading: (id: string) => Promise<void>;
   onLoadSampleData?: () => Promise<void>;
-  isSignedIn: boolean;
 }
 
 const SEASON_FILTERS: Array<'All' | SeasonName> = [
@@ -29,7 +28,6 @@ export function HistoryView({
   onEditReading,
   onDeleteReading,
   onLoadSampleData,
-  isSignedIn,
 }: HistoryViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [seasonFilter, setSeasonFilter] = useState<'All' | SeasonName>('All');
@@ -103,7 +101,7 @@ export function HistoryView({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {isSignedIn && readings.length === 0 && onLoadSampleData && (
+          {readings.length === 0 && onLoadSampleData && (
             <button
               type="button"
               disabled={seeding}
